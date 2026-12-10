@@ -1,4 +1,4 @@
-name: python-md-analysis
+name: base
 
 channels:
   - conda-forge
@@ -19,9 +19,12 @@ dependencies:
   - numpy
   - scipy
   - pandas
+  - polars
   - xarray
   - h5py
   - pyarrow
+  - sympy
+  - pint
 
 
   ################################
@@ -30,6 +33,7 @@ dependencies:
   - ambertools
   - mdanalysis
   - mdtraj
+  - parmed
 
 
   ################################
@@ -38,6 +42,9 @@ dependencies:
   - biopython
   - gemmi
   - freesasa
+  - biotite
+  - pdb-tools
+  - propka
 
 
   ################################
@@ -53,6 +60,11 @@ dependencies:
   ################################
   - scikit-learn
   - statsmodels
+  - umap-learn
+  - hdbscan
+  - optuna
+  - shap
+  - pingouin
 
 
   ################################
@@ -80,6 +92,16 @@ dependencies:
   - plotly
   - altair
   - pillow
+  - adjusttext
+  - nglview
+
+
+  ################################
+  # Image Processing
+  ################################
+  - scikit-image
+  - imageio
+  - cairosvg
 
 
   ################################
@@ -94,6 +116,7 @@ dependencies:
   # File / Web Processing
   ################################
   - openpyxl
+  - xlsxwriter
   - lxml
   - beautifulsoup4
   - requests
@@ -101,13 +124,24 @@ dependencies:
 
 
   ################################
-  # Document Processing
+  # PDF Processing
   ################################
   - pypdf
   - pdfplumber
+  - pymupdf>=1.26.1,<2
+  - pikepdf
+  - qpdf
+  - reportlab
+
+
+  ################################
+  # Document Processing
+  ################################
   - python-docx
   - python-pptx
-  - reportlab
+  - markdown
+  - pandoc
+  - pypandoc
 
 
   ################################
@@ -116,6 +150,13 @@ dependencies:
   - pyyaml
   - rich
   - loguru
+  - pydantic
+  - psutil
+  - orjson
+  - jsonschema
+  - tenacity
+  - python-dotenv
+
 
   ################################
   # CLI / System Utilities
@@ -128,8 +169,13 @@ dependencies:
   - findutils
   - grep
   - gawk
+  - jq
+  - git
+  - tree
+  - rsync
+  - zstd
 
-  
+
   ################################
   # CLI Development
   ################################
@@ -141,6 +187,7 @@ dependencies:
   # Development / Testing
   ################################
   - pytest
+  - pytest-cov
   - black
   - ruff
   - mypy
@@ -153,10 +200,3 @@ dependencies:
   - sqlite
   - sqlalchemy
   - duckdb
-
-
-  ################################
-  # pip only packages
-  ################################
-  - pip:
-      - umap-learn

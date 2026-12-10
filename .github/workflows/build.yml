@@ -23,91 +23,244 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+
+      ################################
+      # Checkout
+      ################################
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      ################################
+      # Metadata
+      ################################
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: |
+            ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
+
+          flavor: |
+            latest=auto
+
+          tags: |
+            type=raw,value=edge,enable={{is_default_branch}}
+            type=semver,pattern=v{{version}}
+            type=sha,format=long
+
+      ################################
+      # Buildx
+      ################################
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      ################################
+      # Build
+      ################################
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: local-test:latest
+          labels: ${{ steps.meta.outputs.labels }}
+
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      ################################
+      # Smoke Test
+      ################################
+
+      - name: Smoke test
+        run: |
+          docker run --rm -i \
+            local-test:latest \
+            python - <<'PYTHON'
+
+          import sys
+          import importlib
+          from importlib.metadata import version
+
+          modules = [
+              "numpy",
+              "scipy",
+              "pandas",
+              "matplotlib",
+              "seaborn",
+              "sklearn",
+              "MDAnalysis",
+              "mdtraj",
+              "Bio",
+              "rdkit",
+              "openbabel",
+              "gemmi",
+              "freesasa",
+              "networkx",
+              "plotly",
+              "tqdm",
+              "joblib",
+              "numba",
+              "parmed",
+              "umap",
+              "pypdf",
+              "pdfplumber",
+              "pymupdf",
+              "pikepdf",
+              "docx",
+              "pptx",
+              "openpyxl",
+              "reportlab",
+          ]
+
+          print("=" * 60)
+          print("Python:", sys.version)
+          print("=" * 60)
+
+          for module in modules:
+              importlib.import_module(module)
+              print(f"[PASS] {module}")
+
+          print("=" * 60)
+
+          for package in [
+              "numpy",
+              "pandas",
+              "MDAnalysis",
+              "mdtraj",
+              "rdkit",
+              "pymupdf",
+              "pikepdf",
+          ]:
+              print(f"{package}: {version(package)}")
+
+          print("=" * 60)
+          print("All imports passed.")
+          print("=" * 60)
+
+          PYTHON
+
+      ################################
+      # Functional Test
+      ################################
+
+      - name: PDF functional test
+        run: |
+          docker run --rm -i \
+            local-test:latest \
+            python - <<'PYTHON'
+
+          import io
+          import pymupdf
+          from PIL import Image
+
+          buffer = io.BytesIO()
+
+          Image.new(
+              "RGB",
+              (1200, 1200),
+              "red"
+          ).save(buffer, format="PNG")
+
+          with pymupdf.open() as doc:
+
+              page = doc.new_page(
+                  width=144,
+                  height=144
+              )
+
+              page.insert_image(
+                  pymupdf.Rect(0, 0, 144, 144),
+                  stream=buffer.getvalue()
+              )
+
+              doc.rewrite_images(
+                  dpi_threshold=300,
+                  dpi_target=150,
+                  quality=85,
+                  set_to_gray=False
+              )
+
+              doc.save(
+                  "/tmp/test.pdf",
+                  garbage=4,
+                  deflate=True,
+                  use_objstms=1
+              )
+
+          with pymupdf.open("/tmp/test.pdf") as doc:
+
+              assert len(doc) == 1
+
+              images = doc[0].get_images()
+
+              assert images
+              assert images[0][2] < 1200
+              assert images[0][3] < 1200
+
+              pix = doc[0].get_pixmap()
+              r, g, b = pix.pixel(72, 72)[:3]
+
+              assert r > 200 and g < 50 and b < 50
+
+          print("[PASS] PDF functional test")
+
+          PYTHON
+
+      ################################
+      # CLI Test
+      ################################
+
+      - name: CLI smoke test
+        run: |
+          docker run --rm local-test:latest \
+            bash -ec '
+              qpdf --version
+              pandoc --version
+              cpptraj --help > /dev/null
+              python -m pip check
+            '
+
+      ################################
+      # Log in to GHCR
+      ################################
+
       - name: Log in to GitHub Container Registry
+        if: |
+          github.event_name != 'pull_request' &&
+          (
+            github.ref == 'refs/heads/main' ||
+            startsWith(github.ref, 'refs/tags/v')
+          )
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
-          tags: |
-            type=raw,value=latest
-            type=sha
-            type=ref,event=tag
+      ################################
+      # Publish Tested Image
+      ################################
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Docker image (load locally)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: local-test:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Smoke test
+      - name: Publish tested image to GHCR
+        if: |
+          github.event_name != 'pull_request' &&
+          (
+            github.ref == 'refs/heads/main' ||
+            startsWith(github.ref, 'refs/tags/v')
+          )
+        env:
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
         run: |
-          docker run --rm local-test:latest python - <<'PYTHON'
-          import sys
-
-          import numpy
-          import scipy
-          import pandas
-          import matplotlib
-          import seaborn
-          import sklearn
-
-          import MDAnalysis
-          import mdtraj
-
-          import Bio
-          import rdkit
-
-          import openbabel
-
-          import gemmi
-          import freesasa
-
-          import networkx
-
-          import plotly
-
-          import tqdm
-
-          import joblib
-
-          import numba
-
-          import parmed
-
-          print("="*60)
-          print("Python :", sys.version)
-          print("MDAnalysis :", MDAnalysis.__version__)
-          print("MDTraj :", mdtraj.__version__)
-          print("RDKit OK")
-          print("AmberTools ParmEd OK")
-          print("All imports passed.")
-          print("="*60)
-          PYTHON
-
-      - name: Build and push to GHCR
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          while IFS= read -r tag; do
+            if [ -n "$tag" ]; then
+              docker tag local-test:latest "$tag"
+              docker push "$tag"
+            fi
+          done <<< "$IMAGE_TAGS"
