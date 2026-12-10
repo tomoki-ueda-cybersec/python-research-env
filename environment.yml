@@ -16,7 +16,7 @@ dependencies:
   ################################
   # Scientific Computing
   ################################
-  - numpy
+  - numpy>=1.26,<2.0
   - scipy
   - pandas
   - polars
@@ -39,11 +39,12 @@ dependencies:
   ################################
   # Structural Biology
   ################################
-  - biopython
+  - biopython>=1.83,<1.86
   - gemmi
   - freesasa
   - biotite
   - pdb-tools
+  - pdb2pqr
   - propka
 
 
